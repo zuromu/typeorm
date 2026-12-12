@@ -1556,6 +1556,12 @@ export abstract class AbstractSqliteQueryRunner
             return []
         }
 
+        // the metadata table might not exist yet, for example when the database
+        // was created outside of TypeORM
+        const hasMetadataTable = await this.hasTable(
+            this.getTypeormMetadataTableName(),
+        )
+
         // create table schemas for loaded tables
         return Promise.all(
             dbTables.map(async (dbTable) => {
@@ -1643,19 +1649,23 @@ export abstract class AbstractSqliteQueryRunner
                             tableColumn.generatedType =
                                 dbColumn["hidden"] === 2 ? "VIRTUAL" : "STORED"
 
-                            const asExpressionQuery =
-                                this.selectTypeormMetadataSql({
-                                    table: table.name,
-                                    type: MetadataTableType.GENERATED_COLUMN,
-                                    name: tableColumn.name,
-                                })
+                            if (hasMetadataTable) {
+                                const asExpressionQuery =
+                                    this.selectTypeormMetadataSql({
+                                        table: table.name,
+                                        type: MetadataTableType.GENERATED_COLUMN,
+                                        name: tableColumn.name,
+                                    })
 
-                            const results = await this.query(
-                                asExpressionQuery.query,
-                                asExpressionQuery.parameters,
-                            )
-                            if (results[0]?.value) {
-                                tableColumn.asExpression = results[0].value
+                                const results = await this.query(
+                                    asExpressionQuery.query,
+                                    asExpressionQuery.parameters,
+                                )
+                                if (results[0]?.value) {
+                                    tableColumn.asExpression = results[0].value
+                                } else {
+                                    tableColumn.asExpression = ""
+                                }
                             } else {
                                 tableColumn.asExpression = ""
                             }
